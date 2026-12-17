@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AdConnect — منصة الإعلانات والناشرين</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success: #15803d;
+      --danger: #b91c1c;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    .container { max-width: 1020px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .auth-box { max-width: 430px; margin: 48px auto; }
+    h1, h2, h3 { margin: 0 0 8px; }
+    p { margin: 0 0 12px; color: var(--muted); }
+    label { display: block; font-size: 14px; margin: 10px 0 4px; font-weight: 600; }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 15px;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      margin-top: 10px;
+      width: auto;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.success { background: var(--success); }
+    button.danger { background: var(--danger); }
+    .btn-full { width: 100%; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .nav-tabs, .role-bar, .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .tab-btn.active, .role-btn.active {
+      outline: 2px solid var(--text);
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .stat-val { font-size: 24px; font-weight: 800; color: var(--primary); margin-top: 6px; }
+    .row-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .msg { font-size: 14px; margin-top: 8px; color: var(--primary); }
+    .err { color: var(--danger); }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة الدخول / التسجيل تظهر مباشرة عند فتح التطبيق -->
+  <section id="authView" class="container">
+    <div class="card auth-box">
+      <h2>AdConnect</h2>
+      <p>تسجيل الدخول أو إنشاء حساب حقيقي للمتابعة</p>
+
+      <div class="role-bar">
+        <button type="button" id="modeLoginBtn" class="role-btn active" onclick="setAuthMode('login')">تسجيل الدخول</button>
+        <button type="button" id="modeSignupBtn" class="role-btn secondary" onclick="setAuthMode('signup')">حساب جديد</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuth(event)">
+        <label for="emailInput">البريد الإلكتروني</label>
+        <input id="emailInput" type="email" required placeholder="name@example.com" />
+
+        <label for="passwordInput">كلمة المرور</label>
+        <input id="passwordInput" type="password" required minlength="6" placeholder="••••••••" />
+
+        <div id="signupExtra" class="hidden">
+          <label for="fullNameInput">الاسم الكامل</label>
+          <input id="fullNameInput" type="text" placeholder="الاسم الكامل" />
+
+          <label for="roleSelect">نوع الحساب</label>
+          <select id="roleSelect">
+            <option value="publisher">صاحب موقع</option>
+            <option value="advertiser">معلن</option>
+          </select>
+        </div>
+
+        <button type="submit" id="authSubmitBtn" class="btn-full">دخول</button>
+        <div id="authMessage" class="msg"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- التطبيق الرئيسي بعد تسجيل الدخول -->
+  <section id="appView" class="hidden">
+    <header class="topbar">
+      <div>
+        <strong>AdConnect</strong>
+        <span id="userBadge" style="color: var(--muted); font-size: 13px; margin-right: 8px;"></span>
+      </div>
+      <div>
+        <button type="button" class="secondary" onclick="signOutUser()">تسجيل الخروج</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <nav class="nav-tabs">
+        <button type="button" class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">الرئيسية / لوحة التحكم</button>
+        <button type="button" class="tab-btn secondary" data-tab="wallet" onclick="switchTab('wallet')">الشحن والسحب</button>
+        <button type="button" class="tab-btn secondary" data-tab="assets" onclick="switchTab('assets')">المواقع والإعلانات</button>
+        <button type="button" class="tab-btn secondary" data-tab="profile" onclick="switchTab('profile')">تعديل البيانات</button>
+        <button type="button" id="adminTabBtn" class="tab-btn secondary hidden" data-tab="admin" onclick="switchTab('admin')">الإدارة</button>
+      </nav>
+
+      <!-- لوحة التحكم -->
+      <div id="tab-dashboard" class="tab-panel">
+        <div class="grid-3">
+          <div class="card">
+            <div>الرصيد الفعلي (MAD)</div>
+            <div id="statBalance" class="stat-val">0.00</div>
+          </div>
+          <div class="card">
+            <div>عدد المواقع / الإعلانات</div>
+            <div id="statAssetsCount" class="stat-val">0</div>
+          </div>
+          <div class="card">
+            <div>العمليات المسجلة</div>
+            <div id="statTxCount" class="stat-val">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- الشحن والسحب -->
+      <div id="tab-wallet" class="tab-panel hidden">
+        <div class="card">
+          <h3>طلب شحن أو سحب رصيد</h3>
+          <form onsubmit="submitTransaction(event)">
+            <label for="txType">نوع العملية</label>
+            <select id="txType">
+              <option value="deposit">طلب شحن رصيد</option>
+              <option value="withdraw">طلب سحب رصيد</option>
+            </select>
+
+            <label for="txAmount">المبلغ (MAD)</label>
+            <input id="txAmount" type="number" step="0.01" min="1" required placeholder="مثال: 200" />
+
+            <label for="txNotes">تفاصيل الحساب البنكي أو وسيلة الدفع</label>
+            <input id="txNotes" type="text" placeholder="RIB / رقم الحساب أو ملاحظة" />
+
+            <button type="submit" class="success">إرسال الطلب</button>
+          </form>
+          <div id="walletMessage" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h3>سجل عملياتي</h3>
+          <div id="transactionsList"></div>
+        </div>
+      </div>
+
+      <!-- المواقع والإعلانات -->
+      <div id="tab-assets" class="tab-panel hidden">
+        <div class="card">
+          <h3>إضافة موقع أو إعلان جديد</h3>
+          <form onsubmit="addAsset(event)">
+            <label for="assetKind">النوع</label>
+            <select id="assetKind">
+              <option value="website">موقع إلكتروني</option>
+              <option value="ad">حملة إعلانية</option>
+            </select>
+
+            <label for="assetTitle">العنوان أو اسم الموقع</label>
+            <input id="assetTitle" type="text" required placeholder="مثال: موقع أخبار أو إعلان منتج" />
+
+            <label for="assetUrl">الرابط (URL)</label>
+            <input id="assetUrl" type="url" required placeholder="https://example.com" />
+
+            <button type="submit">حفظ العنصر</button>
+          </form>
+          <div id="assetsMessage" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h3>عناصري المحفوظة</h3>
+          <div id="assetsList"></div>
+        </div>
+      </div>
+
+      <!-- تعديل البيانات -->
+      <div id="tab-profile" class="tab-panel hidden">
+        <div class="card">
+          <h3>تعديل بيانات الحساب</h3>
+          <form onsubmit="saveProfile(event)">
+            <label for="profileName">الاسم الكامل</label>
+            <input id="profileName" type="text" required />
+
+            <label for="profilePhone">رقم الهاتف</label>
+            <input id="profilePhone" type="text" placeholder="+212..." />
+
+            <button type="submit">حفظ التعديلات</button>
+          </form>
+          <div id="profileMessage" class="msg"></div>
+        </div>
+      </div>
+
+      <!-- الإدارة -->
+      <div id="tab-admin" class="tab-panel hidden">
+        <div class="card">
+          <h3>مراجعة طلبات الشحن والسحب</h3>
+          <div id="adminMessage" class="msg"></div>
+          <div id="adminTransactionsList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let authMode = 'login';
+    let currentUser = null;
+    let currentProfile = null;
+
+    function setMessage(el, text, isError = false) {
+      el.textContent = text;
+      el.className = isError ? 'msg err' : 'msg';
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById('modeLoginBtn').className = mode === 'login' ? 'role-btn active' : 'role-btn secondary';
+      document.getElementById('modeSignupBtn').className = mode === 'signup' ? 'role-btn active' : 'role-btn secondary';
+      document.getElementById('signupExtra').classList.toggle('hidden', mode !== 'signup');
+      document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'دخول' : 'إنشاء حساب';
+      setMessage(document.getElementById('authMessage'), '');
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      const msgEl = document.getElementById('authMessage');
+      setMessage(msgEl, 'جاري المعالجة...');
+
+      if (authMode === 'login') {
+        const { error } = await db.auth.signInWithPassword({ email, password });
+        if (error) setMessage(msgEl, error.message, true);
+      } else {
+        const fullName = document.getElementById('fullNameInput').value.trim();
+        const role = document.getElementById('roleSelect').value;
+        const { error } = await db.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: fullName, role } }
+        });
+        if (error) {
+          setMessage(msgEl, error.message, true);
+        } else {
+          setMessage(msgEl, 'تم إنشاء الحساب بنجاح. إذا كان تأكيد البريد مفعلاً، ففعّله ثم سجّل الدخول.');
+        }
+      }
+    }
+
+    async function signOutUser() {
+      await db.auth.signOut();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active ? 'tab-btn active' : 'tab-btn secondary';
+      });
+      if (tabName === 'admin' && currentProfile?.role === 'admin') {
+        loadAdminTransactions();
+      }
+    }
+
+    async function refreshProfile() {
+      const { data: profile, error } = await db
+        .from('profiles')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+      if (error || !profile) return;
+      currentProfile = profile;
+      document.getElementById('userBadge').textContent = `${profile.full_name || currentUser.email} (${profile.role})`;
+      document.getElementById('profileName').value = profile.full_name || '';
+      document.getElementById('profilePhone').value = profile.phone || '';
+      document.getElementById('statBalance').textContent = Number(profile.balance || 0).toFixed(2);
+      document.getElementById('adminTabBtn').classList.toggle('hidden', profile.role !== 'admin');
+    }
+
+    async function loadUserApp(user) {
+      currentUser = user;
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      await refreshProfile();
+      await Promise.all([loadTransactions(), loadAssets()]);
+    }
+
+    async function loadTransactions() {
+      const { data } = await db
+        .from('transactions')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      const list = data || [];
+      document.getElementById('statTxCount').textContent = list.length;
+      const container = document.getElementById('transactionsList');
+      container.innerHTML = list.length ? list.map(tx => `
+        <div class="row-item">
+          <div>
+            <strong>${tx.type === 'deposit' ? 'شحن رصيد' : 'سحب رصيد'}</strong> — ${Number(tx.amount).toFixed(2)} MAD
+            <div style="font-size:13px;color:var(--muted)">${tx.notes || ''}</div>
+          </div>
+          <span>الحالة: <strong>${tx.status}</strong></span>
+        </div>
+      `).join('') : '<p>لا توجد عمليات مسجلة بعد.</p>';
+    }
+
+    async function submitTransaction(e) {
+      e.preventDefault();
+      const type = document.getElementById('txType').value;
+      const amount = parseFloat(document.getElementById('txAmount').value);
+      const notes = document.getElementById('txNotes').value.trim();
+      const msgEl = document.getElementById('walletMessage');
+
+      if (type === 'withdraw' && amount > Number(currentProfile?.balance || 0)) {
+        setMessage(msgEl, 'المبلغ المطلوب سحبه أكبر من رصيدك الحالي.', true);
+        return;
+      }
+
+      const { error } = await db.from('transactions').insert({
+        user_id: currentUser.id,
+        type,
+        amount,
+        notes,
+        status: 'pending'
+      });
+
+      if (error) {
+        setMessage(msgEl, error.message, true);
+      } else {
+        e.target.reset();
+        setMessage(msgEl, 'تم إرسال الطلب بنجاح وهو قيد المراجعة.');
+        await loadTransactions();
+      }
+    }
+
+    async function loadAssets() {
+      const { data } = await db
+        .from('assets')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      const list = data || [];
+      document.getElementById('statAssetsCount').textContent = list.length;
+      const container = document.getElementById('assetsList');
+      container.innerHTML = list.length ? list.map(item => `
+        <div class="row-item">
+          <div>
+            <strong>${item.kind === 'website' ? 'موقع' : 'إعلان'}: ${item.title}</strong>
+            <div style="font-size:13px;color:var(--muted)">${item.url}</div>
+          </div>
+          <div class="actions-row">
+            <button type="button" class="danger" onclick="deleteAsset('${item.id}')">حذف</button>
+          </div>
+        </div>
+      `).join('') : '<p>لا توجد مواقع أو إعلانات مضافة بعد.</p>';
+    }
+
+    async function addAsset(e) {
+      e.preventDefault();
+      const kind = document.getElementById('assetKind').value;
+      const title = document.getElementById('assetTitle').value.trim();
+      const url = document.getElementById('assetUrl').value.trim();
+      const msgEl = document.getElementById('assetsMessage');
+
+      const { error } = await db.from('assets').insert({
+        user_id: currentUser.id,
+        kind,
+        title,
+        url,
+        status: 'active'
+      });
+
+      if (error) {
+        setMessage(msgEl, error.message, true);
+      } else {
+        e.target.reset();
+        setMessage(msgEl, 'تم حفظ العنصر بنجاح.');
+        await loadAssets();
+      }
+    }
+
+    async function deleteAsset(id) {
+      const { error } = await db.from('assets').delete().eq('id', id);
+      if (!error) await loadAssets();
+    }
+
+    async function saveProfile(e) {
+      e.preventDefault();
+      const full_name = document.getElementById('profileName').value.trim();
+      const phone = document.getElementById('profilePhone').value.trim();
+      const msgEl = document.getElementById('profileMessage');
+
+      const { error } = await db.from('profiles').update({ full_name, phone }).eq('id', currentUser.id);
+      if (error) {
+        setMessage(msgEl, error.message, true);
+      } else {
+        await refreshProfile();
+        setMessage(msgEl, 'تم حفظ تعديلات الحساب.');
+      }
+    }
+
+    async function loadAdminTransactions() {
+      const { data, error } = await db
+        .from('transactions')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      const container = document.getElementById('adminTransactionsList');
+      if (error) {
+        container.innerHTML = `<p class="err">${error.message}</p>`;
+        return;
+      }
+
+      const list = data || [];
+      container.innerHTML = list.length ? list.map(tx => `
+        <div class="row-item">
+          <div>
+            <strong>${tx.type === 'deposit' ? 'شحن' : 'سحب'}</strong> — ${Number(tx.amount).toFixed(2)} MAD (${tx.status})
+            <div style="font-size:13px;color:var(--muted)">مستخدم: ${tx.user_id} | ${tx.notes || ''}</div>
+          </div>
+          <div class="actions-row">
+            ${tx.status === 'pending' ? `
+              <button type="button" class="success" onclick="reviewTx('${tx.id}', 'approved')">قبول</button>
+              <button type="button" class="danger" onclick="reviewTx('${tx.id}', 'rejected')">رفض</button>
+            ` : `<span>تمت المعالجة</span>`}
+          </div>
+        </div>
+      `).join('') : '<p>لا توجد طلبات حالياً.</p>';
+    }
+
+    async function reviewTx(id, status) {
+      const msgEl = document.getElementById('adminMessage');
+      setMessage(msgEl, 'جاري تحديث حالة الطلب والرصيد...');
+      const { error } = await db.rpc('review_transaction', { tx_id: id, new_status: status });
+      if (error) {
+        setMessage(msgEl, error.message, true);
+      } else {
+        setMessage(msgEl, status === 'approved' ? 'تم القبول وتحديث الرصيد.' : 'تم رفض الطلب.');
+        await Promise.all([loadAdminTransactions(), refreshProfile(), loadTransactions()]);
+      }
+    }
+
+    db.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        loadUserApp(session.user);
+      } else {
+        currentUser = null;
+        currentProfile = null;
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('authView').classList.remove('hidden');
+      }
+    });
+
+    (async () => {
+      const { data: { session } } = await db.auth.getSession();
+      if (session?.user) loadUserApp(session.user);
+    })();
+  </script>
+</body>
+</html>
